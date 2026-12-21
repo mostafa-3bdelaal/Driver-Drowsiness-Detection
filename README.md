@@ -1,102 +1,63 @@
+# Driver Drowsiness Detection
 
+Watches a driver's eyes through a webcam and sounds an alarm when they stay closed too long. Built with MediaPipe Face Mesh, OpenCV and the Eye Aspect Ratio, no training data needed.
 
-https://github.com/user-attachments/assets/0a79740d-7c1e-48cf-92b1-259219a9a8a5
+![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-Face%20Mesh-0097A7)
+![OpenCV](https://img.shields.io/badge/OpenCV-real--time-5C3EE8?logo=opencv&logoColor=white)
 
+## How it detects drowsiness
 
+1. **Face landmarks.** `mp.solutions.face_mesh.FaceMesh` with `max_num_faces=1` and `refine_landmarks=True` returns 468 points per face per frame.
+2. **Six points per eye.** Left eye uses landmarks `[33, 160, 158, 133, 153, 144]`, right eye `[362, 385, 387, 263, 373, 380]`, the standard EAR set: two horizontal corners, four vertical lid points.
+3. **Eye Aspect Ratio per eye.**
 
+   ```
+   EAR = (|p2 - p6| + |p3 - p5|) / (2 * |p1 - p4|)
+   ```
 
-# 🚗 Driver Drowsiness Detection
+   The denominator is the eye width, so the ratio is scale invariant: it holds whether the driver is close to the camera or far. An open eye sits near 0.3, a closed eye drops toward 0.1.
+4. **Both eyes must be closed.** A single low EAR is a wink or a bad landmark, so the alarm only arms when `EAR_left < 0.20` **and** `EAR_right < 0.20`. A zero eye width is skipped, which stops a divide-by-zero on a bad frame.
+5. **A timer, not a frame count.** The closure start time is recorded on the first closed frame and reset on any open frame, so `closed_duration` is real seconds, not a frame count that changes with frame rate.
+6. **Alert at 1.5 s.** Past the limit the frame gets a red "DROWSINESS ALERT !!!" and a daemon thread starts a repeating 1200 Hz beep, so the alarm keeps sounding without blocking the video loop. One thread only: the `ALARM_ON` flag stops it re-spawning every frame.
+7. **Live readout.** Average EAR and closed time are drawn on the frame, which makes threshold tuning visible while you sit in front of the camera.
 
-A real-time AI-powered Driver Drowsiness Detection System built with **Python**, **OpenCV**, and **MediaPipe Face Mesh**.
+## Stack
 
-The system continuously tracks both eyes, calculates the **Eye Aspect Ratio (EAR)**, and detects prolonged eye closure to identify signs of driver drowsiness. If both eyes remain closed for a predefined duration, an audible alarm is triggered to alert the driver.
+| Layer | Choice |
+|---|---|
+| Face landmarks | MediaPipe Face Mesh |
+| Video and drawing | OpenCV |
+| Alarm | `winsound` in a background thread |
 
+## Run it
 
-
----
-
-## ✨ Features
-
-- Real-time face landmark detection
-- Eye Aspect Ratio (EAR) calculation
-- Independent left and right eye tracking
-- Detects drowsiness only when **both eyes** are closed
-- Continuous timer for eye closure duration
-- Audible warning alarm
-- Live visualization of facial landmarks
-- Lightweight and runs using a standard webcam
-
----
-
-## 🛠 Technologies Used
-
-- Python
-- OpenCV
-- MediaPipe Face Mesh
-- NumPy
-- Winsound
-- Multithreading
-
----
-
-## 📖 How It Works
-
-1. Capture frames from the webcam.
-2. Detect facial landmarks using MediaPipe Face Mesh.
-3. Extract eye landmarks.
-4. Calculate the Eye Aspect Ratio (EAR) for both eyes.
-5. Compute the average EAR.
-6. Monitor eye closure duration.
-7. Trigger an alarm if both eyes remain closed longer than the threshold.
-
----
-
-## 📐 Eye Aspect Ratio (EAR)
-
-The Eye Aspect Ratio is calculated as:
-
-EAR = (Vertical Distance 1 + Vertical Distance 2) / (2 × Horizontal Distance)
-
-A lower EAR indicates that the eye is closing.
-
----
-
-## 📁 Project Structure
-
-```
-Driver-Drowsiness-Detection/
-│
-├── main.py
-├── README.md
-└── requirements.txt
+```bash
+git clone https://github.com/mostafa-3bdelaal/Driver-Drowsiness-Detection.git
+cd Driver-Drowsiness-Detection
+pip install -r requirements.txt
+python main.py
 ```
 
----
+Press `q` to quit. The window is resizable, and the frame is mirrored so movement feels natural.
 
-## ⚡ Configuration
+## Tuning
 
-You can easily modify the detection parameters:
+| Setting | Default | Meaning |
+|---|---|---|
+| `ALARM_THRESHOLD` | 0.20 | EAR below this counts as closed |
+| `CLOSED_TIME_LIMIT` | 1.5 s | how long both eyes must stay closed |
+| `winsound.Beep(1200, 300)` | 1200 Hz, 300 ms | alarm tone |
 
-```python
-ALARM_THRESHOLD = 0.20
-CLOSED_TIME_LIMIT = 1.5
-```
+EAR thresholds vary a little between people and with glasses. Sit in front of the camera, watch the printed EAR for open and closed eyes, and set the threshold roughly halfway between them. A longer `CLOSED_TIME_LIMIT` (2 to 2.5 s) cuts false alarms on normal blinking.
 
----
+## Limitations
 
-## 🚨 Alert Logic
+- The alarm uses `winsound`, which is Windows only. On macOS or Linux, swap that call for `playsound` with a short audio file.
+- Thresholds are fixed per run; a per-driver calibration step would be more reliable with glasses or heavy eyelids.
+- Single face, frontal. A head turned away means no landmarks and no detection.
+- Fatigue shows in yawning and head nodding too; eyes alone miss some of it.
 
-The alarm activates only when:
+## Author
 
-- Left eye is closed.
-- Right eye is closed.
-- Both remain closed longer than the configured threshold.
-
-This reduces false alarms caused by blinking or closing only one eye.
-
----
-
-
-https://github.com/user-attachments/assets/6b36bcb3-5b7c-4fca-a547-6addd3cec800
-
-
+Mostafa Ahmed, AI engineer.
