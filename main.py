@@ -7,7 +7,10 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 import cv2
 import numpy as np
 import mediapipe as mp
-import winsound
+try:
+    import winsound  # Windows only
+except ImportError:
+    winsound = None
 import threading
 import time
 
@@ -32,7 +35,11 @@ ALARM_ON = False
 
 def alarm_sound():
     while ALARM_ON:
-        winsound.Beep(1200, 300)
+        if winsound is not None:
+            winsound.Beep(1200, 300)
+        else:
+            print("\a", end="", flush=True)
+            time.sleep(0.3)
 
 # ================= Drowsiness Settings =================
 ALARM_THRESHOLD = 0.20
